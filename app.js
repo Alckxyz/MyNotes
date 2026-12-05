@@ -305,6 +305,14 @@ const App = () => {
         return ref.id;
     };
 
+    // Poner o quitar la portada (URL de imagen) de una nota
+    const setNoteCover = async (note, coverUrl) => {
+        if (!user) return;
+        const updated = { ...note };
+        if (coverUrl) updated.coverUrl = coverUrl; else delete updated.coverUrl;
+        await updateFirebaseNote(user.uid, note.id, updated);
+    };
+
     const reorderNotes = async (newNotes) => {
         if (!user) return;
         setNotes(newNotes);
@@ -399,6 +407,7 @@ const App = () => {
                     onAdd=${startCreate}
                     onEdit=${editNote}
                     onDelete=${deleteNote}
+                    onSetCover=${setNoteCover}
                     onReorder=${reorderNotes}
                     onUndo=${undo}
                     hasHistory=${deletedStack.length > 0}
