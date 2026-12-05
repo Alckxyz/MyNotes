@@ -13,11 +13,14 @@ import {
   doc,
   addDoc,
   setDoc,
+  getDoc,
+  getDocs,
   deleteDoc,
   onSnapshot,
   serverTimestamp,
   writeBatch
 } from "firebase/firestore";
+import { encryptData, decryptData, forgetLocalKey } from './vault.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBM0D-KfZJxz6v7SCFTIBrN0__jP5LI43E",
@@ -32,74 +35,116 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 
-// La sesión se borra al cerrar la pestaña.
+// La sesión de Google se borra al cerrar la pestaña.
 setPersistence(auth, browserSessionPersistence).catch(console.error);
 
 const provider = new GoogleAuthProvider();
 
 export const loginGoogle = () => signInWithPopup(auth, provider);
 
-// ---------- Notas ----------
+// ---------- Contraseña (llave maestra cifrada) ----------
 
-// Campos que gestiona Firebase o la app y que no deben sobrescribirse al guardar.
-const stripMeta = (note) => {
-  const { id, localId, createdAt, updatedAt, ...rest } = note;
-  return JSON.parse(JSON.stringify(rest));
+const vaultRef = (uid) => doc(db, "users", uid, "security", "vault");
+
+// Devuelve los datos de la contraseña o null si todavía no se ha creado.
+export const getVault = async (uid) => {
+  const snap = await getDoc(vaultRef(uid));
+  return snap.exists() ? snap.data() : null;
 };
 
-// Clave de orden: si la nota tiene "order" se usa; si no (notas antiguas),
-// se usa la fecha de modificación para conservar el orden que ya tenían.
+export const saveVault = async (uid, vaultData) => {
+  return await setDoc(vaultRef(uid), { ...vaultData, updatedAt: serverTimestamp() });
+};
+
+// ---------- Notas (siempre cifradas en Firebase) ----------
+
+let notesKey = null; // llave de cifrado activa en esta sesión
+export const setNotesKey = (cryptoKey) => { notesKey = cryptoKey; };
+
+// Campos que NO se cifran (los necesita Firebase para ordenar).
+const META_KEYS = ['id', '_raw', '_broken', 'order', 'createdAt', 'updatedAt', 'enc', 'iv', 'v', 'localId', 'tempKey'];
+
+const contentOf = (note) => {
+  const out = {};
+  Object.keys(note).forEach(k => { if (!META_KEYS.includes(k)) out[k] = note[k]; });
+  return JSON.parse(JSON.stringify(out));
+};
+
 const sortKey = (n) => {
   if (typeof n.order === 'number') return n.order;
   const ms = n.updatedAt?.toMillis ? n.updatedAt.toMillis() : Date.now();
   return -ms;
 };
 
+const notesCol = (uid) => collection(db, "users", uid, "notes");
+const noteRef = (uid, id) => doc(db, "users", uid, "notes", id);
+
+// Guarda la nota cifrada, reemplazando el documento entero
+// (así no queda ningún texto sin cifrar de versiones anteriores).
+const writeEncrypted = async (uid, id, note) => {
+  const { enc, iv } = await encryptData(notesKey, contentOf(note));
+  return await setDoc(noteRef(uid, id), {
+    enc, iv, v: 1,
+    order: typeof note.order === 'number' ? note.order : sortKey(note),
+    createdAt: note.createdAt || serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+};
+
+const migrated = new Set();
+
 export const subscribeToNotes = (uid, callback) => {
-  const notesRef = collection(db, "users", uid, "notes");
-  return onSnapshot(notesRef, (snap) => {
-    const notes = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  let lastRun = 0;
+  return onSnapshot(notesCol(uid), async (snap) => {
+    const run = ++lastRun;
+    const notes = await Promise.all(snap.docs.map(async (d) => {
+      const raw = d.data();
+      const meta = { id: d.id, _raw: raw, order: raw.order, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
+      if (raw.enc) {
+        try {
+          return { ...(await decryptData(notesKey, raw)), ...meta };
+        } catch (e) {
+          console.error("No se pudo descifrar la nota", d.id, e);
+          return { ...meta, type: 'text', title: '🔒 Nota ilegible', subtitle: 'Cifrada con otra contraseña', content: '', _broken: true };
+        }
+      }
+      // Nota antigua sin cifrar: se muestra y se cifra automáticamente.
+      const note = { ...raw, ...meta };
+      if (!migrated.has(d.id)) {
+        migrated.add(d.id);
+        writeEncrypted(uid, d.id, note).catch(e => console.error("Error cifrando nota antigua:", e));
+      }
+      return note;
+    }));
+    if (run !== lastRun) return; // llegó una versión más nueva mientras tanto
     notes.sort((a, b) => sortKey(a) - sortKey(b));
     callback(notes);
   }, (err) => console.error("Error leyendo notas:", err));
 };
 
 export const createFirebaseNote = async (uid, noteData) => {
-  const notesRef = collection(db, "users", uid, "notes");
-  return await addDoc(notesRef, {
-    ...stripMeta(noteData),
+  const { enc, iv } = await encryptData(notesKey, contentOf(noteData));
+  return await addDoc(notesCol(uid), {
+    enc, iv, v: 1,
     order: -Date.now(), // las notas nuevas aparecen arriba
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
 };
 
-export const updateFirebaseNote = async (uid, noteId, data) => {
-  const noteRef = doc(db, "users", uid, "notes", noteId);
-  return await setDoc(noteRef, {
-    ...stripMeta(data),
-    updatedAt: serverTimestamp()
-  }, { merge: true });
-};
+export const updateFirebaseNote = async (uid, noteId, note) => writeEncrypted(uid, noteId, note);
 
-export const deleteFirebaseNote = async (uid, noteId) => {
-  const noteRef = doc(db, "users", uid, "notes", noteId);
-  return await deleteDoc(noteRef);
-};
+export const deleteFirebaseNote = async (uid, noteId) => deleteDoc(noteRef(uid, noteId));
 
-// Vuelve a crear una nota borrada con su mismo id (para "Deshacer").
+// Vuelve a crear una nota borrada tal como estaba (para "Deshacer").
 export const restoreFirebaseNote = async (uid, note) => {
-  const { id, localId, ...data } = note;
-  const noteRef = doc(db, "users", uid, "notes", id);
-  return await setDoc(noteRef, data);
+  migrated.delete(note.id); // si era una nota antigua, que se vuelva a cifrar
+  return await setDoc(noteRef(uid, note.id), note._raw);
 };
 
-// Guarda el orden de la lista después de arrastrar notas.
 export const saveNotesOrder = async (uid, orderedNotes) => {
   const batch = writeBatch(db);
-  orderedNotes.forEach((note, index) => {
-    batch.update(doc(db, "users", uid, "notes", note.id), { order: index });
-  });
+  orderedNotes.forEach((note, index) => batch.update(noteRef(uid, note.id), { order: index }));
   return await batch.commit();
 };
 
@@ -107,7 +152,6 @@ export const saveNotesOrder = async (uid, orderedNotes) => {
 
 const DEVICE_KEY = 'mynotes_device_id';
 
-// Id fijo de este navegador (se guarda en el propio navegador).
 export const getDeviceId = () => {
   let id = null;
   try { id = localStorage.getItem(DEVICE_KEY); } catch (e) {}
@@ -120,7 +164,6 @@ export const getDeviceId = () => {
   return id;
 };
 
-// Nombre legible, por ejemplo "Android · Chrome".
 export const getDeviceName = () => {
   const ua = navigator.userAgent;
   let os = 'Otro';
@@ -145,7 +188,12 @@ export const getDeviceName = () => {
 
 const deviceRef = (uid, deviceId) => doc(db, "users", uid, "devices", deviceId);
 
-// Anota este dispositivo en la cuenta (o actualiza "último uso").
+// ¿Este navegador sigue en la lista de dispositivos de confianza?
+export const isDeviceTrusted = async (uid) => {
+  const snap = await getDoc(deviceRef(uid, getDeviceId()));
+  return snap.exists();
+};
+
 export const registerDevice = async (uid) => {
   const deviceId = getDeviceId();
   await setDoc(deviceRef(uid, deviceId), {
@@ -155,7 +203,6 @@ export const registerDevice = async (uid) => {
   return deviceId;
 };
 
-// Avisa cuando este dispositivo fue cerrado desde otro (su registro desaparece).
 export const watchThisDevice = (uid, deviceId, onRevoked) => {
   return onSnapshot(deviceRef(uid, deviceId), (snap) => {
     if (!snap.exists()) onRevoked();
@@ -170,19 +217,39 @@ export const subscribeToDevices = (uid, callback) => {
   }, (err) => console.error("Error leyendo dispositivos:", err));
 };
 
-// Cierra la sesión de otro dispositivo.
-export const revokeDevice = async (uid, deviceId) => {
-  return await deleteDoc(deviceRef(uid, deviceId));
-};
+export const revokeDevice = async (uid, deviceId) => deleteDoc(deviceRef(uid, deviceId));
 
-// Cerrar sesión en este dispositivo: lo quita de la lista y sale.
+// Cerrar sesión aquí: quita este dispositivo de la lista y olvida la llave.
+// La próxima vez se pedirá la contraseña.
 export const logout = async () => {
   const user = auth.currentUser;
   if (user) {
+    forgetLocalKey(user.uid);
     try { await deleteDoc(deviceRef(user.uid, getDeviceId())); } catch (e) { console.error(e); }
   }
+  setNotesKey(null);
   return signOut(auth);
 };
 
-// Salida cuando otro dispositivo nos cerró (el registro ya no existe).
-export const forceLogout = () => signOut(auth);
+// Salida cuando otro dispositivo nos cerró.
+export const forceLogout = () => {
+  const user = auth.currentUser;
+  if (user) forgetLocalKey(user.uid);
+  setNotesKey(null);
+  return signOut(auth);
+};
+
+// "Olvidé mi contraseña": borra TODAS las notas, la contraseña y los dispositivos.
+export const wipeAccount = async (uid) => {
+  const [notesSnap, devicesSnap] = await Promise.all([
+    getDocs(notesCol(uid)),
+    getDocs(collection(db, "users", uid, "devices"))
+  ]);
+  const refs = [...notesSnap.docs.map(d => d.ref), ...devicesSnap.docs.map(d => d.ref), vaultRef(uid)];
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 400).forEach(r => batch.delete(r));
+    await batch.commit();
+  }
+  forgetLocalKey(uid);
+};

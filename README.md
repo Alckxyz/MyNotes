@@ -9,19 +9,26 @@ App web de notas con inicio de sesión de Google y guardado en la nube (Firebase
 - **Colección de enlaces**: webs con imagen, nombre y descripción.
 - **Tareas**: tareas del día con colores de urgencia.
 
+## Contraseña y cifrado
+
+- Las notas se guardan **cifradas** en Firebase: sin la contraseña no se pueden leer.
+- La contraseña solo se pide al entrar desde un **navegador nuevo**. Después ese navegador
+  queda como "de confianza" y abre directo.
+- **Cambiar contraseña** (menú de tu foto) funciona desde cualquier dispositivo abierto,
+  sin necesitar la contraseña anterior.
+- Si olvidas la contraseña y no tienes ningún dispositivo abierto, las notas no se pueden
+  recuperar. La opción "Olvidé mi contraseña" borra todo para empezar de cero.
+
 ## Mis dispositivos
 
-En el menú de tu foto, **Mis dispositivos** muestra dónde tienes la sesión abierta.
+En el menú de tu foto, **Mis dispositivos** muestra los navegadores de confianza.
 Si pierdes un dispositivo, pulsa **Cerrar sesión** en él: la app se cierra sola en ese
-dispositivo en cuanto tenga internet.
-
-Para que no puedan volver a entrar, cierra también la sesión de Google en ese
-dispositivo desde [google.com/devices](https://google.com/devices).
+dispositivo en cuanto tenga internet y, para volver a entrar, pedirá la contraseña.
 
 ## Cómo funciona
 
 - Sin instalación ni compilación: `index.html` carga React, htm, Lucide y Firebase desde CDN.
-- Los datos se guardan en Firestore en `users/{uid}/notes` y `users/{uid}/devices`.
+- Los datos se guardan en Firestore en `users/{uid}/notes`, `users/{uid}/devices` y `users/{uid}/security`.
 
 ## Reglas de Firestore recomendadas
 

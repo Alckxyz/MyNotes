@@ -5,7 +5,7 @@ import { NoteType } from '../constants.js';
 
 const html = htm.bind(React.createElement);
 
-export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onAdd, onEdit, onDelete, onReorder, onUndo, hasHistory }) => {
+export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChangePassword, onAdd, onEdit, onDelete, onReorder, onUndo, hasHistory }) => {
     const [dragActiveId, setDragActiveId] = useState(null);
     const [showProfile, setShowProfile] = useState(false);
 
@@ -49,6 +49,12 @@ export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onAdd,
                                         style=${{ color: 'var(--accent)', fontSize: '14px', width: '100%', justifyContent: 'flex-start', marginBottom: '8px' }}
                                     >
                                         <${Lucide.MonitorSmartphone} size=${16} style=${{ marginRight: '8px' }} /> Mis dispositivos
+                                    </button>
+                                    <button
+                                        onClick=${() => { setShowProfile(false); onChangePassword(); }}
+                                        style=${{ color: 'var(--accent)', fontSize: '14px', width: '100%', justifyContent: 'flex-start', marginBottom: '8px' }}
+                                    >
+                                        <${Lucide.KeyRound} size=${16} style=${{ marginRight: '8px' }} /> Cambiar contraseña
                                     </button>
                                     <button
                                         onClick=${() => { setShowProfile(false); onLogout(); }}

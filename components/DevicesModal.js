@@ -109,7 +109,7 @@ export const DevicesModal = ({ user, currentDeviceId, onClose }) => {
                     <button onClick=${onClose}><${Lucide.X} size=${24} /></button>
                 </div>
                 <p style=${{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }}>
-                    Si pierdes un dispositivo, cierra su sesión aquí. Se saldrá en cuanto tenga internet.
+                    Si pierdes un dispositivo, cierra su sesión aquí. Se saldrá en cuanto tenga internet y, para volver a entrar, pedirá tu contraseña.
                 </p>
 
                 ${devices === null ? html`
