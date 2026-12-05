@@ -28,16 +28,42 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
                 if (block.type === 'subtitle') return `<h3>${block.text}</h3>`;
                 if (block.type === 'bullet') return `<ul><li>${block.text}</li></ul>`;
                 if (block.type === 'number') return `<ol><li>${block.text}</li></ol>`;
+                if (block.type === 'copyable' || block.type === 'copy') {
+                    const t = String(block.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    return `<p><span class="copy-chip" contenteditable="false">${t}</span></p>`;
+                }
                 if (block.type === 'todo') return `<p>${block.checked ? '☑' : '☐'} ${block.text}</p>`;
                 return `<p>${block.text}</p>`;
             }).join('')
             : initialNote.content
     };
     const [localNote, setLocalNote] = useState(migratedNote);
-    const [initialSnapshot] = useState(() => JSON.stringify(migratedNote));
+    const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(migratedNote));
+    const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
+    const saveTimer = React.useRef(null);
+
+    // Guardar sin salir de la nota
+    const handleSave = async () => {
+        if (saveState === 'saving') return;
+        const toSave = localNote;
+        setSaveState('saving');
+        clearTimeout(saveTimer.current);
+        try {
+            const id = await onSave(toSave);
+            // Si la nota era nueva, a partir de ahora se actualiza (no se duplica)
+            setLocalNote(prev => ({ ...prev, id }));
+            setSavedSnapshot(JSON.stringify({ ...toSave, id }));
+            setSaveState('saved');
+        } catch (e) {
+            console.error("Error al guardar:", e);
+            setSaveState('error');
+        }
+        saveTimer.current = setTimeout(() => setSaveState('idle'), 1800);
+    };
+    React.useEffect(() => () => clearTimeout(saveTimer.current), []);
 
     const handleCancel = () => {
-        const changed = JSON.stringify(localNote) !== initialSnapshot;
+        const changed = JSON.stringify(localNote) !== savedSnapshot;
         if (changed && !confirm("Tienes cambios sin guardar. ¿Salir sin guardar?")) return;
         onCancel();
     };
@@ -156,7 +182,8 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
         <div style=${{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0 }}>
             <${NoteHeader} 
                 note=${localNote} 
-                onSave=${() => onSave(localNote)} 
+                onSave=${handleSave}
+                saveState=${saveState}
                 onCancel=${handleCancel} 
                 onUndo=${undo}
                 canUndo=${history.length > 0}

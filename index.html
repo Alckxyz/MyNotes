@@ -116,6 +116,17 @@
             animation: spin 1s linear infinite;
         }
 
+        /* Botón Save: pequeño "salto" al guardar */
+        @keyframes savePop {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.12); }
+            100% { transform: scale(1); }
+        }
+
+        .save-pop {
+            animation: savePop 0.35s ease-out;
+        }
+
         @keyframes fadeIn {
             from { opacity: 0; transform: scale(0.95); }
             to { opacity: 1; transform: scale(1); }

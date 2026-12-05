@@ -30,6 +30,20 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
         }
     };
 
+    // Al tocar el número o la unidad, se selecciona todo su contenido
+    // para poder escribir encima directamente (cada campo por separado).
+    const selectAllOnFocus = (e) => {
+        const el = e.target;
+        if (!el.value) return;
+        // El pequeño retraso evita que el toque del celular quite la selección
+        setTimeout(() => {
+            if (document.activeElement === el) {
+                el.select();
+                el.setSelectionRange(0, el.value.length);
+            }
+        }, 0);
+    };
+
     const clearQuantity = (id) => {
         onUpdateItem(id, 'quantity', '');
         onUpdateItem(id, 'unit', '');
@@ -123,6 +137,7 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
                                             }
                                         }}
                                         placeholder="Nota..."
+                                        onFocus=${selectAllOnFocus}
                                         value=${item.extraText || ''}
                                         onChange=${(e) => onUpdateItem(item.id, 'extraText', e.target.value)}
                                         style=${{ width: '70px', fontSize: '12px', color: '#3b82f6', fontWeight: 'bold' }}
@@ -142,12 +157,14 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
                                         type="text"
                                         inputMode="decimal"
                                         placeholder="0"
+                                        onFocus=${selectAllOnFocus}
                                         value=${item.quantity || ''}
                                         onChange=${(e) => handleQuantityChange(item.id, 'quantity', e.target.value, item)}
                                         style=${{ width: '30px', fontSize: '13px', textAlign: 'right', color: 'var(--accent)' }}
                                     />
                                     <input 
                                         placeholder="unit"
+                                        onFocus=${selectAllOnFocus}
                                         value=${item.unit || ''}
                                         onChange=${(e) => handleQuantityChange(item.id, 'unit', e.target.value, item)}
                                         style=${{ width: '35px', fontSize: '12px', color: 'var(--text-secondary)' }}

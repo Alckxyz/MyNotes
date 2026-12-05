@@ -13,8 +13,16 @@ export const NoteHeader = ({
     onToggleColorPicker, 
     onToggleSettings, 
     onExport,
-    canUndo
+    canUndo,
+    saveState = 'idle'
 }) => {
+    const saveLook = {
+        idle:   { bg: 'var(--accent)',  icon: null,                                                    label: 'Save' },
+        saving: { bg: 'var(--accent)',  icon: html`<${Lucide.Loader2} size=${16} className="spin" />`, label: 'Guardando' },
+        saved:  { bg: 'var(--success)', icon: html`<${Lucide.Check} size=${16} />`,                    label: 'Guardado' },
+        error:  { bg: 'var(--danger)',  icon: html`<${Lucide.AlertCircle} size=${16} />`,              label: 'Error' }
+    }[saveState];
+
     return html`
         <div style=${{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #333', flexShrink: 0 }}>
             <button onClick=${onCancel} style=${{ padding: '8px' }}>
@@ -47,9 +55,16 @@ export const NoteHeader = ({
                 `}
                 <button 
                     onClick=${onSave}
-                    style=${{ background: 'var(--accent)', padding: '8px 20px', borderRadius: '8px', fontWeight: 'bold' }}
+                    disabled=${saveState === 'saving'}
+                    title=${saveState === 'error' ? 'No se pudo guardar. Revisa tu conexión.' : 'Guardar'}
+                    className=${saveState === 'saved' ? 'save-pop' : ''}
+                    key=${saveState}
+                    style=${{
+                        background: saveLook.bg, padding: '8px 16px', borderRadius: '8px', fontWeight: 'bold',
+                        gap: '6px', minWidth: '110px', transition: 'background 0.25s'
+                    }}
                 >
-                    Save
+                    ${saveLook.icon}${saveLook.label}
                 </button>
             </div>
         </div>

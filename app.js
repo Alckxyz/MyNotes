@@ -248,20 +248,15 @@ const App = () => {
         setView('edit');
     };
 
+    // Guarda sin salir de la nota. Devuelve el id de la nota en Firebase.
     const saveNote = async (updatedNote) => {
-        if (!user) return alert("Debes iniciar sesión para guardar.");
-        setView('list');
-        setEditingNote(null);
-        try {
-            if (updatedNote.id) {
-                await updateFirebaseNote(user.uid, updatedNote.id, updatedNote);
-            } else {
-                await createFirebaseNote(user.uid, updatedNote);
-            }
-        } catch (e) {
-            console.error("Error al guardar:", e);
-            alert("No se pudo guardar la nota. Revisa tu conexión.");
+        if (!user) throw new Error("Sin sesión");
+        if (updatedNote.id) {
+            await updateFirebaseNote(user.uid, updatedNote.id, updatedNote);
+            return updatedNote.id;
         }
+        const ref = await createFirebaseNote(user.uid, updatedNote);
+        return ref.id;
     };
 
     const reorderNotes = async (newNotes) => {
