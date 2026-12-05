@@ -77,7 +77,6 @@ export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChan
                     >
                         <${Lucide.Undo2} size=${22} />
                     </button>
-                    <span style=${{ color: 'var(--text-secondary)', fontSize: '14px' }}>${notes.length}</span>
                 </div>
             </div>
             
