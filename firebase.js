@@ -5,7 +5,7 @@ import {
   signInWithPopup,
   signOut,
   setPersistence,
-  browserSessionPersistence
+  browserLocalPersistence
 } from "firebase/auth";
 import {
   getFirestore,
@@ -35,8 +35,9 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 
-// La sesión de Google se borra al cerrar la pestaña.
-setPersistence(auth, browserSessionPersistence).catch(console.error);
+// La sesión se recuerda aunque cierres la pestaña (entra directo).
+// Si pierdes el dispositivo, ciérralo desde "Mis dispositivos".
+setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 const provider = new GoogleAuthProvider();
 
