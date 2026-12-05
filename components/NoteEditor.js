@@ -13,7 +13,7 @@ import { TasksEditor } from './editors/TasksEditor.js';
 
 const html = htm.bind(React.createElement);
 
-export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
+export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, registerLeaveGuard }) => {
     // Ensure default settings exist
     const initialNote = {
         ...note,
@@ -62,9 +62,18 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
     };
     React.useEffect(() => () => clearTimeout(saveTimer.current), []);
 
-    const handleCancel = () => {
+    // true si se puede salir (no hay cambios, o el usuario acepta perderlos)
+    const canLeave = () => {
         const changed = JSON.stringify(localNote) !== savedSnapshot;
-        if (changed && !confirm("Tienes cambios sin guardar. ¿Salir sin guardar?")) return;
+        return !changed || confirm("Tienes cambios sin guardar. ¿Salir sin guardar?");
+    };
+
+    // El botón "Atrás" del celular / navegador también pregunta
+    if (registerLeaveGuard) registerLeaveGuard(canLeave);
+    React.useEffect(() => () => registerLeaveGuard && registerLeaveGuard(null), []);
+
+    const handleCancel = () => {
+        if (!canLeave()) return;
         onCancel();
     };
     const [history, setHistory] = useState([]);

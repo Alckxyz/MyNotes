@@ -75,6 +75,52 @@ const App = () => {
     const exportRef = useRef(null);
     const unwatchRef = useRef(null);
 
+    // ---- Botón "Atrás" (celular y navegador) ----
+    // Al abrir una nota se añade un paso al historial del navegador.
+    // Así "Atrás" cierra la nota y vuelve a la lista, en vez de salir de la app.
+    const viewRef = useRef(view);
+    viewRef.current = view;
+    const closingByUi = useRef(false);   // se cerró con la X / Back de la app
+    const leaveGuardRef = useRef(null);  // la nota abierta dice si se puede salir
+
+    useEffect(() => {
+        // Si se recargó la página con un paso viejo, se limpia
+        if (window.history.state?.notesView) window.history.replaceState(null, '');
+    }, []);
+
+    useEffect(() => {
+        if (view !== 'list' && !window.history.state?.notesView) {
+            window.history.pushState({ notesView: view }, '');
+        }
+    }, [view]);
+
+    useEffect(() => {
+        const onPop = () => {
+            if (viewRef.current === 'list') return; // en la lista, "Atrás" funciona normal
+            if (!closingByUi.current && viewRef.current === 'edit' && leaveGuardRef.current && !leaveGuardRef.current()) {
+                // Tenía cambios sin guardar y eligió quedarse
+                window.history.pushState({ notesView: 'edit' }, '');
+                return;
+            }
+            closingByUi.current = false;
+            setView('list');
+            setEditingNote(null);
+        };
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
+
+    // Volver a la lista desde un botón de la app (X o Back)
+    const backToList = () => {
+        if (window.history.state?.notesView) {
+            closingByUi.current = true;
+            window.history.back(); // quita el paso del historial; onPop cierra la vista
+        } else {
+            setView('list');
+            setEditingNote(null);
+        }
+    };
+
     const stopWatching = () => {
         if (unwatchRef.current) { unwatchRef.current(); unwatchRef.current = null; }
     };
@@ -362,7 +408,7 @@ const App = () => {
             ${view === 'create-picker' && html`
                 <${TypePicker}
                     onSelect=${createNote}
-                    onCancel=${() => setView('list')}
+                    onCancel=${backToList}
                 />
             `}
 
@@ -370,7 +416,8 @@ const App = () => {
                 <${NoteEditor}
                     note=${editingNote}
                     onSave=${saveNote}
-                    onCancel=${() => { setView('list'); setEditingNote(null); }}
+                    onCancel=${backToList}
+                    registerLeaveGuard=${(fn) => { leaveGuardRef.current = fn; }}
                     onExport=${exportAsImage}
                     exportRef=${exportRef}
                     key=${editingNote.id || editingNote.tempKey}
