@@ -307,7 +307,7 @@ export const LinkItem = ({ item, updateItem, removeItem, settings, isPreview = f
                         <div 
                             title="Arrastrar para mover" 
                             onPointerDown=${onGrab}
-                            style=${{ color: 'var(--accent)', display: 'flex', justifyContent: 'center', margin: '2px 0' }}
+                            style=${{ color: 'var(--accent)', display: 'flex', justifyContent: 'center', margin: '2px 0', touchAction: 'none', cursor: 'grab', padding: '2px' }}
                         >
                             <${Lucide.Menu} size=${18} />
                         </div>

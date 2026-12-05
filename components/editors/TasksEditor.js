@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import * as Lucide from 'lucide-react';
 import htm from 'htm';
+import { useDragSort } from '../useDragSort.js';
 
 
 const html = htm.bind(React.createElement);
@@ -13,10 +14,10 @@ const TASK_TAG_COLORS = [
 ];
 
 export const TasksEditor = ({ content, onUpdateContent }) => {
-    const [dragActiveId, setDragActiveId] = useState(null);
     const [activeColorPicker, setActiveColorPicker] = useState(null);
     const [removingIds, setRemovingIds] = useState(new Set());
     const tasks = Array.isArray(content) ? content : [];
+    const sort = useDragSort(tasks, onUpdateContent);
 
     const addTask = (afterId = null) => {
         const newTask = {
@@ -65,37 +66,15 @@ export const TasksEditor = ({ content, onUpdateContent }) => {
         }, 400);
     };
 
-    const handleDrop = (e, targetIndex) => {
-        e.preventDefault();
-        const draggedId = e.dataTransfer.getData('text/plain');
-        const draggedIndex = tasks.findIndex(t => String(t.id) === draggedId);
-        
-        if (draggedIndex === -1 || draggedIndex === targetIndex) return;
-        
-        const newTasks = [...tasks];
-        const [draggedTask] = newTasks.splice(draggedIndex, 1);
-        newTasks.splice(targetIndex, 0, draggedTask);
-        onUpdateContent(newTasks);
-    };
-
     return html`
         <div style=${{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             ${tasks.map((task, index) => {
                 const isRemoving = removingIds.has(task.id);
+                const drag = sort.itemProps(task.id, index);
                 return html`
                 <div 
                     key=${task.id}
-                    draggable=${dragActiveId === task.id}
-                    onDragStart=${(e) => {
-                        e.dataTransfer.setData('text/plain', String(task.id));
-                        e.currentTarget.style.opacity = '0.4';
-                    }}
-                    onDragEnd=${(e) => {
-                        e.currentTarget.style.opacity = '1';
-                        setDragActiveId(null);
-                    }}
-                    onDragOver=${(e) => e.preventDefault()}
-                    onDrop=${(e) => handleDrop(e, index)}
+                    ref=${drag.ref}
                     style=${{ 
                         display: 'flex', 
                         alignItems: 'center', 
@@ -111,7 +90,8 @@ export const TasksEditor = ({ content, onUpdateContent }) => {
                         overflow: isRemoving ? 'hidden' : 'visible',
                         transition: 'all 0.4s ease, z-index 0s',
                         position: 'relative',
-                        zIndex: activeColorPicker === task.id ? 50 : 1
+                        zIndex: activeColorPicker === task.id ? 50 : 1,
+                        ...drag.style
                     }}
                 >
                     <button 
@@ -187,8 +167,8 @@ export const TasksEditor = ({ content, onUpdateContent }) => {
                     </div>
 
                     <div 
-                        onPointerDown=${() => setDragActiveId(task.id)}
-                        style=${{ cursor: 'grab', color: 'var(--text-secondary)', padding: '4px', flexShrink: 0 }}
+                        onPointerDown=${sort.handleProps(index).onPointerDown}
+                        style=${{ ...sort.handleProps(index).style, color: 'var(--text-secondary)', padding: '6px', flexShrink: 0 }}
                     >
                         <${Lucide.Menu} size=${20} />
                     </div>

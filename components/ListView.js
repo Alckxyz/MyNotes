@@ -2,25 +2,13 @@ import React, { useState } from 'react';
 import * as Lucide from 'lucide-react';
 import htm from 'htm';
 import { NoteType } from '../constants.js';
+import { useDragSort } from './useDragSort.js';
 
 const html = htm.bind(React.createElement);
 
 export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChangePassword, onAdd, onEdit, onDelete, onReorder, onUndo, hasHistory }) => {
-    const [dragActiveId, setDragActiveId] = useState(null);
+    const sort = useDragSort(notes, onReorder);
     const [showProfile, setShowProfile] = useState(false);
-
-    const handleDrop = (e, targetIndex) => {
-        e.preventDefault();
-        const draggedId = e.dataTransfer.getData('text/plain');
-        const draggedIndex = notes.findIndex(n => String(n.id) === draggedId);
-        
-        if (draggedIndex === -1 || draggedIndex === targetIndex) return;
-        
-        const newNotes = [...notes];
-        const [draggedNote] = newNotes.splice(draggedIndex, 1);
-        newNotes.splice(targetIndex, 0, draggedNote);
-        onReorder(newNotes);
-    };
 
     return html`
         <${React.Fragment}>
@@ -101,23 +89,12 @@ export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChan
                     </div>
                 ` : html`
                     <div style=${{ display: 'grid', gap: '12px' }}>
-                        ${notes.map((note, index) => html`
+                        ${notes.map((note, index) => {
+                            const drag = sort.itemProps(note.id, index);
+                            return html`
                             <div 
                                 key=${note.id} 
-                                draggable=${dragActiveId === note.id}
-                                onDragStart=${(e) => {
-                                    e.dataTransfer.setData('text/plain', String(note.id));
-                                    e.currentTarget.style.opacity = '0.4';
-                                }}
-                                onDragEnd=${(e) => {
-                                    e.currentTarget.style.opacity = '1';
-                                    setDragActiveId(null);
-                                }}
-                                onDragOver=${(e) => e.preventDefault()}
-                                onDrop=${(e) => {
-                                    handleDrop(e, index);
-                                    setDragActiveId(null);
-                                }}
+                                ref=${drag.ref}
                                 onClick=${() => {
                                     onEdit(note);
                                 }}
@@ -128,7 +105,8 @@ export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChan
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
-                                    border: note.color ? '1px solid rgba(255,255,255,0.1)' : '1px solid transparent'
+                                    border: note.color ? '1px solid rgba(255,255,255,0.1)' : '1px solid transparent',
+                                    ...drag.style
                                 }}
                             >
                                 <div style=${{ flex: 1, overflow: 'hidden' }}>
@@ -154,18 +132,15 @@ export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onChan
                                         <${Lucide.Trash2} size=${20} />
                                     </button>
                                     <div 
-                                        onPointerDown=${(e) => {
-                                            e.stopPropagation();
-                                            setDragActiveId(note.id);
-                                        }}
+                                        onPointerDown=${sort.handleProps(index).onPointerDown}
                                         onClick=${(e) => e.stopPropagation()}
-                                        style=${{ color: note.color ? 'rgba(255,255,255,0.7)' : 'var(--text-secondary)', cursor: 'grab', padding: '8px' }}
+                                        style=${{ ...sort.handleProps(index).style, color: note.color ? 'rgba(255,255,255,0.7)' : 'var(--text-secondary)', padding: '8px' }}
                                     >
                                         <${Lucide.Menu} size=${20} />
                                     </div>
                                 </div>
                             </div>
-                        `)}
+                        `})}
                     </div>
                 `}
             </div>

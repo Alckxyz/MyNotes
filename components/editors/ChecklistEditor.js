@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import * as Lucide from 'lucide-react';
 import htm from 'htm';
+import { useDragSort } from '../useDragSort.js';
 
 
 const html = htm.bind(React.createElement);
 
 export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem, onRestore, onReorder }) => {
-    const [dragActiveId, setDragActiveId] = useState(null);
+    const sort = useDragSort(content, onReorder);
     const [activeTextId, setActiveTextId] = useState(null);
 
     // Auto-resize for checklist textareas on load
@@ -36,19 +37,6 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
         onUpdateItem(id, 'originalUnit', '');
     };
 
-    const handleDrop = (e, targetIndex) => {
-        e.preventDefault();
-        const draggedId = e.dataTransfer.getData('text/plain');
-        const draggedIndex = content.findIndex(item => String(item.id) === draggedId);
-        
-        if (draggedIndex === -1 || draggedIndex === targetIndex) return;
-        
-        const newContent = [...content];
-        const [draggedItem] = newContent.splice(draggedIndex, 1);
-        newContent.splice(targetIndex, 0, draggedItem);
-        onReorder(newContent);
-    };
-
     return html`
         <div className="checklist-container">
             <div style=${{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
@@ -60,20 +48,12 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
                 </button>
             </div>
             <div style=${{ display: 'grid', gap: '8px' }}>
-                ${content.map((item, index) => html`
+                ${content.map((item, index) => {
+                    const drag = sort.itemProps(item.id, index);
+                    return html`
                     <div 
                         key=${item.id} 
-                        draggable=${dragActiveId === item.id}
-                        onDragStart=${(e) => {
-                            e.dataTransfer.setData('text/plain', String(item.id));
-                            e.currentTarget.style.opacity = '0.5';
-                        }}
-                        onDragEnd=${(e) => {
-                            e.currentTarget.style.opacity = '1';
-                            setDragActiveId(null);
-                        }}
-                        onDragOver=${(e) => e.preventDefault()}
-                        onDrop=${(e) => handleDrop(e, index)}
+                        ref=${drag.ref}
                         style=${{ 
                             display: 'flex', 
                             flexWrap: 'wrap', 
@@ -84,7 +64,8 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
                             borderRadius: '12px',
                             border: '1px solid #333',
                             opacity: item.checked ? 0.5 : 1,
-                            transition: 'opacity 0.2s'
+                            transition: 'opacity 0.2s',
+                            ...drag.style
                         }}
                     >
                         <div style=${{ display: 'flex', gap: '8px', alignItems: 'flex-start', flex: '1 1 180px' }}>
@@ -201,14 +182,14 @@ export const ChecklistEditor = ({ content, onUpdateItem, onRemoveItem, onAddItem
                                 <${Lucide.Trash} size=${16} />
                             </button>
                             <div 
-                                onPointerDown=${() => setDragActiveId(item.id)}
-                                style=${{ cursor: 'grab', color: 'var(--text-secondary)', padding: '4px' }}
+                                onPointerDown=${sort.handleProps(index).onPointerDown}
+                                style=${{ ...sort.handleProps(index).style, color: 'var(--text-secondary)', padding: '6px' }}
                             >
                                 <${Lucide.Menu} size=${18} />
                             </div>
                         </div>
                     </div>
-                `)}
+                `})}
                 <button 
                     onClick=${onAddItem}
                     style=${{ padding: '16px', border: '2px dashed #333', borderRadius: '12px', color: 'var(--text-secondary)' }}
