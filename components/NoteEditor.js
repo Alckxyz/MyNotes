@@ -5,6 +5,7 @@ import { NoteType, DEFAULT_SETTINGS } from '../constants.js';
 import { LinkSettings } from './LinkSettings.js';
 import { NoteHeader } from './NoteHeader.js';
 import { ColorPicker } from './ColorPicker.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
 import { TextEditor } from './editors/TextEditor.js';
 import { ChecklistEditor } from './editors/ChecklistEditor.js';
 import { LinkEditor } from './editors/LinkEditor.js';
@@ -44,7 +45,7 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
 
     // Guardar sin salir de la nota
     const handleSave = async () => {
-        if (saveState === 'saving') return;
+        if (saveState === 'saving') return false;
         const toSave = localNote;
         setSaveState('saving');
         clearTimeout(saveTimer.current);
@@ -54,27 +55,45 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
             setLocalNote(prev => ({ ...prev, id }));
             setSavedSnapshot(JSON.stringify({ ...toSave, id }));
             setSaveState('saved');
+            saveTimer.current = setTimeout(() => setSaveState('idle'), 1800);
+            return true;
         } catch (e) {
             console.error("Error al guardar:", e);
             setSaveState('error');
+            saveTimer.current = setTimeout(() => setSaveState('idle'), 1800);
+            return false;
         }
-        saveTimer.current = setTimeout(() => setSaveState('idle'), 1800);
     };
     React.useEffect(() => () => clearTimeout(saveTimer.current), []);
 
-    // true si se puede salir (no hay cambios, o el usuario acepta perderlos)
-    const canLeave = () => {
-        const changed = JSON.stringify(localNote) !== savedSnapshot;
-        return !changed || confirm("Tienes cambios sin guardar. ¿Salir sin guardar?");
+    // ---- Salir de la nota ----
+    const [showLeaveDialog, setShowLeaveDialog] = useState(false);
+    const [leaveError, setLeaveError] = useState('');
+    const hasChanges = () => JSON.stringify(localNote) !== savedSnapshot;
+
+    // Devuelve true si se puede salir ya; si hay cambios, muestra la ventana y devuelve false
+    const tryLeave = () => {
+        if (!hasChanges()) return true;
+        setLeaveError('');
+        setShowLeaveDialog(true);
+        return false;
     };
 
-    // El botón "Atrás" del celular / navegador también pregunta
-    if (registerLeaveGuard) registerLeaveGuard(canLeave);
+    // El botón "Atrás" del celular / navegador usa la misma comprobación
+    if (registerLeaveGuard) registerLeaveGuard(tryLeave);
     React.useEffect(() => () => registerLeaveGuard && registerLeaveGuard(null), []);
 
     const handleCancel = () => {
-        if (!canLeave()) return;
-        onCancel();
+        if (tryLeave()) onCancel();
+    };
+
+    const saveAndLeave = async () => {
+        if (await handleSave()) {
+            setShowLeaveDialog(false);
+            onCancel();
+        } else {
+            setLeaveError('No se pudo guardar. Revisa tu conexión.');
+        }
     };
     const [history, setHistory] = useState([]);
     const [showHidden, setShowHidden] = useState(false);
@@ -271,6 +290,21 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
                     />
                 `}
             </div>
+
+            ${showLeaveDialog && html`
+                <${ConfirmDialog}
+                    icon=${html`<${Lucide.AlertTriangle} size=${26} />`}
+                    title="Cambios sin guardar"
+                    message="Si sales ahora, perderás los cambios que hiciste en esta nota."
+                    error=${leaveError}
+                    onClose=${() => setShowLeaveDialog(false)}
+                    actions=${[
+                        { label: saveState === 'saving' ? 'Guardando...' : 'Guardar y salir', variant: 'primary', onClick: saveAndLeave, disabled: saveState === 'saving' },
+                        { label: 'Salir sin guardar', variant: 'danger', onClick: () => { setShowLeaveDialog(false); onCancel(); } },
+                        { label: 'Seguir editando', variant: 'plain', onClick: () => setShowLeaveDialog(false) }
+                    ]}
+                />
+            `}
 
             <div className="export-hidden" ref=${exportRef}>
                 <div style=${{ display: 'flex', flexDirection: 'column' }}>
