@@ -4,7 +4,7 @@ import htm from 'htm';
 
 const html = htm.bind(React.createElement);
 
-export const Toolbar = ({ onAction }) => {
+export const Toolbar = ({ onAction, copied }) => {
     return html`
         <div style=${{ 
             background: 'var(--bg-color)', 
@@ -25,7 +25,7 @@ export const Toolbar = ({ onAction }) => {
                 <button onPointerDown=${(e) => { e.preventDefault(); onAction('bullet'); }} title="Bullet List" style=${{ padding: '8px' }}><${Lucide.List} size=${20} /></button>
                 <button onPointerDown=${(e) => { e.preventDefault(); onAction('number'); }} title="Numbered List" style=${{ padding: '8px' }}><${Lucide.ListOrdered} size=${20} /></button>
                 <button onPointerDown=${(e) => { e.preventDefault(); onAction('todo'); }} title="Checkbox Symbol" style=${{ padding: '8px' }}><${Lucide.CheckSquare} size=${20} /></button>
-                <button onPointerDown=${(e) => { e.preventDefault(); onAction('copyable'); }} title="Copy Selection" style=${{ padding: '8px' }}><${Lucide.ClipboardCopy} size=${20} /></button>
+                <button onPointerDown=${(e) => { e.preventDefault(); onAction('copyable'); }} title="Copiar selección (o toda la nota)" style=${{ padding: '8px', color: copied ? 'var(--success)' : 'inherit' }}><${copied ? Lucide.Check : Lucide.ClipboardCopy} size=${20} /></button>
             </div>
         </div>
     `;

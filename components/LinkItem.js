@@ -150,7 +150,7 @@ export const LinkItem = ({ item, updateItem, removeItem, settings, isPreview = f
                         <input 
                             autoFocus
                             placeholder="URL de imagen..." 
-                            value=${item.imageUrl}
+                            value=${item.imageUrl || ''}
                             onChange=${(e) => updateItem(item.id, 'imageUrl', e.target.value)}
                             style=${{ fontSize: '9px', background: '#000', padding: '4px', borderRadius: '4px', width: '100%', marginTop: '4px' }}
                         />
@@ -168,7 +168,7 @@ export const LinkItem = ({ item, updateItem, removeItem, settings, isPreview = f
                     <input 
                         readOnly=${isPreview}
                         placeholder="Site Name" 
-                        value=${item.siteName}
+                        value=${item.siteName || ''}
                         onChange=${(e) => updateItem(item.id, 'siteName', e.target.value)}
                         style=${{ 
                             fontSize: `${textSize}px`, 
@@ -207,7 +207,7 @@ export const LinkItem = ({ item, updateItem, removeItem, settings, isPreview = f
                                 onBlur=${() => setIsEditingUrl(false)}
                                 onKeyDown=${(e) => e.key === 'Enter' && setIsEditingUrl(false)}
                                 placeholder="Link (URL)" 
-                                value=${item.linkUrl}
+                                value=${item.linkUrl || ''}
                                 onChange=${(e) => updateItem(item.id, 'linkUrl', e.target.value)}
                                 style=${{ 
                                     fontSize: `${Math.max(10, textSize - 5)}px`, 
@@ -253,7 +253,7 @@ export const LinkItem = ({ item, updateItem, removeItem, settings, isPreview = f
                     <input 
                         readOnly=${isPreview}
                         placeholder="Short description..." 
-                        value=${item.description || item.text}
+                        value=${item.description || item.text || ''}
                         onChange=${(e) => updateItem(item.id, 'description', e.target.value)}
                         style=${{ 
                             fontSize: `${Math.max(10, textSize - 4)}px`, 

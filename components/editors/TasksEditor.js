@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import * as Lucide from 'lucide-react';
 import htm from 'htm';
 
@@ -55,7 +55,8 @@ export const TasksEditor = ({ content, onUpdateContent }) => {
         
         // Wait for animation
         setTimeout(() => {
-            onUpdateContent(tasks.filter(t => t.id !== id));
+            // Usa la lista actual (no la de hace 400 ms) para no "revivir" otras tareas
+            onUpdateContent(prev => (Array.isArray(prev) ? prev : []).filter(t => t.id !== id));
             setRemovingIds(prev => {
                 const next = new Set(prev);
                 next.delete(id);

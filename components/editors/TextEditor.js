@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import htm from 'htm';
 import { Toolbar } from './text/Toolbar.js';
 
@@ -6,6 +6,7 @@ const html = htm.bind(React.createElement);
 
 export const TextEditor = ({ content, onChange }) => {
     const editorRef = useRef(null);
+    const [copied, setCopied] = useState(false);
 
     // Initial content setup
     useEffect(() => {
@@ -43,22 +44,27 @@ export const TextEditor = ({ content, onChange }) => {
                 // we'll just use a special symbol or block for now
                 document.execCommand('insertHTML', false, '☐ ');
                 break;
-            case 'copyable':
+            case 'copyable': {
+                // Copia lo seleccionado; si no hay selección, copia toda la nota
                 const selection = window.getSelection().toString();
-                if (selection) {
-                    navigator.clipboard.writeText(selection);
-                    // Minimal visual feedback handled by browser selection
-                } else {
-                    document.execCommand('insertHTML', false, '<span style="color:var(--accent); font-weight:bold;">[CLICK_TO_COPY]</span> ');
+                const text = selection || editorRef.current?.innerText || '';
+                if (text) {
+                    navigator.clipboard.writeText(text)
+                        .then(() => {
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 1200);
+                        })
+                        .catch(console.error);
                 }
-                break;
+                return; // copiar no cambia la nota
+            }
         }
         handleInput();
     };
 
     return html`
         <div style=${{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: '300px' }}>
-            <${Toolbar} onAction=${handleAction} />
+            <${Toolbar} onAction=${handleAction} copied=${copied} />
 
             <div 
                 ref=${editorRef}

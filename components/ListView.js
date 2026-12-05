@@ -5,7 +5,7 @@ import { NoteType } from '../constants.js';
 
 const html = htm.bind(React.createElement);
 
-export const ListView = ({ notes, user, onLogin, onLogout, onAdd, onEdit, onDelete, onReorder, onUndo, hasHistory }) => {
+export const ListView = ({ notes, user, onLogin, onLogout, onOpenDevices, onAdd, onEdit, onDelete, onReorder, onUndo, hasHistory }) => {
     const [dragActiveId, setDragActiveId] = useState(null);
     const [showProfile, setShowProfile] = useState(false);
 
@@ -27,14 +27,14 @@ export const ListView = ({ notes, user, onLogin, onLogout, onAdd, onEdit, onDele
             <div style=${{ padding: '20px', borderBottom: '1px solid #333', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style=${{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     ${user ? html`
-                        <button 
-                            onClick=${() => setShowProfile(!showProfile)}
-                            style=${{ position: 'relative' }}
-                        >
-                            <img 
-                                src=${user.photoURL || 'https://www.gravatar.com/avatar/000?d=mp'} 
-                                style=${{ width: '32px', height: '32px', borderRadius: '16px', border: '2px solid var(--accent)' }} 
-                            />
+                        <div style=${{ position: 'relative' }}>
+                            <button onClick=${() => setShowProfile(!showProfile)}>
+                                <img
+                                    src=${user.photoURL || 'https://www.gravatar.com/avatar/000?d=mp'}
+                                    referrerPolicy="no-referrer"
+                                    style=${{ width: '32px', height: '32px', borderRadius: '16px', border: '2px solid var(--accent)' }}
+                                />
+                            </button>
                             ${showProfile && html`
                                 <div style=${{
                                     position: 'absolute', top: '40px', left: 0, 
@@ -44,21 +44,21 @@ export const ListView = ({ notes, user, onLogin, onLogout, onAdd, onEdit, onDele
                                 }}>
                                     <div style=${{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>${user.displayName}</div>
                                     <div style=${{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>${user.email}</div>
-                                    <button 
-                                        onClick=${onLogout}
-                                        style=${{ color: 'var(--danger)', fontSize: '14px', width: '100%', justifyContent: 'flex-start', marginBottom: '8px' }}
+                                    <button
+                                        onClick=${() => { setShowProfile(false); onOpenDevices(); }}
+                                        style=${{ color: 'var(--accent)', fontSize: '14px', width: '100%', justifyContent: 'flex-start', marginBottom: '8px' }}
                                     >
-                                        <${Lucide.LogOut} size=${16} style=${{ marginRight: '8px' }} /> Sign Out
+                                        <${Lucide.MonitorSmartphone} size=${16} style=${{ marginRight: '8px' }} /> Mis dispositivos
                                     </button>
-                                    <button 
-                                        onClick=${() => { setShowProfile(false); window.dispatchEvent(new CustomEvent('change-pin')); }}
-                                        style=${{ color: 'var(--accent)', fontSize: '14px', width: '100%', justifyContent: 'flex-start' }}
+                                    <button
+                                        onClick=${() => { setShowProfile(false); onLogout(); }}
+                                        style=${{ color: 'var(--danger)', fontSize: '14px', width: '100%', justifyContent: 'flex-start' }}
                                     >
-                                        <${Lucide.Lock} size=${16} style=${{ marginRight: '8px' }} /> Cambiar PIN
+                                        <${Lucide.LogOut} size=${16} style=${{ marginRight: '8px' }} /> Cerrar sesión
                                     </button>
                                 </div>
                             `}
-                        </button>
+                        </div>
                     ` : html`
                         <button 
                             onClick=${onLogin}
@@ -75,17 +75,10 @@ export const ListView = ({ notes, user, onLogin, onLogout, onAdd, onEdit, onDele
                     <h1 style=${{ fontSize: '20px' }}>My Notes</h1>
                 </div>
                 <div style=${{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <button 
-                        onClick=${() => window.dispatchEvent(new CustomEvent('manual-lock'))}
-                        style=${{ color: 'var(--text-secondary)' }}
-                        title="Bloquear App"
-                    >
-                        <${Lucide.Lock} size=${22} />
-                    </button>
-                    <button 
-                        onClick=${onUndo} 
+                    <button
+                        onClick=${onUndo}
                         disabled=${!hasHistory}
-                        title="Undo (Ctrl+Z)"
+                        title="Recuperar última nota borrada (Ctrl+Z)"
                         style=${{ color: hasHistory ? 'var(--text-primary)' : '#333', opacity: hasHistory ? 1 : 0.5 }}
                     >
                         <${Lucide.Undo2} size=${22} />

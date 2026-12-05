@@ -5,7 +5,6 @@ import { NoteType, DEFAULT_SETTINGS } from '../constants.js';
 import { LinkSettings } from './LinkSettings.js';
 import { NoteHeader } from './NoteHeader.js';
 import { ColorPicker } from './ColorPicker.js';
-import { LockSetupModal } from './LockSetupModal.js';
 import { TextEditor } from './editors/TextEditor.js';
 import { ChecklistEditor } from './editors/ChecklistEditor.js';
 import { LinkEditor } from './editors/LinkEditor.js';
@@ -35,11 +34,17 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
             : initialNote.content
     };
     const [localNote, setLocalNote] = useState(migratedNote);
+    const [initialSnapshot] = useState(() => JSON.stringify(migratedNote));
+
+    const handleCancel = () => {
+        const changed = JSON.stringify(localNote) !== initialSnapshot;
+        if (changed && !confirm("Tienes cambios sin guardar. ¿Salir sin guardar?")) return;
+        onCancel();
+    };
     const [history, setHistory] = useState([]);
     const [showHidden, setShowHidden] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
-    const [isLocking, setIsLocking] = useState(false);
 
     const pushHistory = () => {
         setHistory(prev => [JSON.parse(JSON.stringify(localNote)), ...prev].slice(0, 50));
@@ -54,7 +59,9 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
 
     React.useEffect(() => {
         const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+            const el = document.activeElement;
+            const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !typing) {
                 e.preventDefault();
                 undo();
             }
@@ -66,7 +73,11 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
 
 
     const updateField = (field, value) => {
-        setLocalNote(prev => ({ ...prev, [field]: value }));
+        // value puede ser una función (prev => nuevo) para evitar usar datos viejos
+        setLocalNote(prev => ({
+            ...prev,
+            [field]: typeof value === 'function' ? value(prev[field]) : value
+        }));
     };
 
     const updateSettings = (setting, value) => {
@@ -75,18 +86,6 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
             ...prev,
             settings: { ...prev.settings, [setting]: value }
         }));
-    };
-
-    const handleCheckItem = (id) => {
-        if (localNote.type === NoteType.CHECKLIST) {
-            pushHistory();
-            setLocalNote(prev => ({
-                ...prev,
-                content: prev.content.map(item => 
-                    item.id === id ? { ...item, checked: !item.checked } : item
-                )
-            }));
-        }
     };
 
     const restoreChecklist = () => {
@@ -158,7 +157,7 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
             <${NoteHeader} 
                 note=${localNote} 
                 onSave=${() => onSave(localNote)} 
-                onCancel=${onCancel} 
+                onCancel=${handleCancel} 
                 onUndo=${undo}
                 canUndo=${history.length > 0}
                 onToggleColorPicker=${() => setShowColorPicker(!showColorPicker)}
@@ -269,12 +268,6 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef }) => {
                            `)}
                         </div>
                     `)}
-                    ${localNote.type === NoteType.TEXT && typeof localNote.content === 'string' && html`
-                        <div 
-                            style=${{ color: '#000000', lineHeight: '1.2' }}
-                            dangerouslySetInnerHTML=${{ __html: localNote.content }}
-                        ></div>
-                    `}
 
                 </div>
             </div>
