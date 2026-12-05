@@ -35,13 +35,143 @@ const copyToClipboard = async (text) => {
     }
 };
 
-export const TextEditor = ({ content, onChange }) => {
+// ---- Posición del cursor (como número de caracteres desde el inicio) ----
+const getCaretOffset = (ed) => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !ed.contains(sel.anchorNode)) return null;
+    const range = sel.getRangeAt(0).cloneRange();
+    range.selectNodeContents(ed);
+    range.setEnd(sel.anchorNode, sel.anchorOffset);
+    return range.toString().length;
+};
+
+const setCaretOffset = (ed, offset) => {
+    const sel = window.getSelection();
+    const range = document.createRange();
+    let remaining = offset ?? Infinity;
+    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    let node, placed = false;
+    while ((node = walker.nextNode())) {
+        // no poner el cursor dentro de un recuadro copiable
+        if (node.parentElement?.closest('.' + CHIP_CLASS)) {
+            remaining -= node.length;
+            continue;
+        }
+        if (remaining <= node.length) {
+            range.setStart(node, Math.max(0, remaining));
+            placed = true;
+            break;
+        }
+        remaining -= node.length;
+    }
+    if (!placed) {
+        range.selectNodeContents(ed);
+        range.collapse(false); // al final
+    }
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+};
+
+const HISTORY_LIMIT = 100;
+const TYPING_PAUSE_MS = 700; // lo escrito sin pausa se deshace de una sola vez
+
+export const TextEditor = ({ content, onChange, undoRef, onHistoryChange }) => {
     const editorRef = useRef(null);
     const press = useRef(null); // { chip, timer, x, y, long }
     const editing = useRef(null); // recuadro que se está editando
 
+    // ---- Historial para Deshacer / Rehacer ----
+    // saved: último estado guardado; undoStack / redoStack: estados anteriores / deshechos
+    const hist = useRef({ saved: null, undoStack: [], redoStack: [], timer: null });
+
+    const snapshot = () => {
+        const ed = editorRef.current;
+        return { html: ed.innerHTML, caret: getCaretOffset(ed) };
+    };
+
+    const notifyHistory = () => {
+        const ed = editorRef.current;
+        const h = hist.current;
+        if (!ed || !h.saved || !onHistoryChange) return;
+        onHistoryChange({
+            canUndo: h.undoStack.length > 0 || ed.innerHTML !== h.saved.html,
+            canRedo: h.redoStack.length > 0
+        });
+    };
+
+    // Guarda el estado actual en el historial (si cambió)
+    const commitHistory = () => {
+        const ed = editorRef.current;
+        const h = hist.current;
+        clearTimeout(h.timer);
+        h.timer = null;
+        if (!ed || !h.saved) return;
+        if (ed.innerHTML === h.saved.html) return;
+        h.undoStack.push(h.saved);
+        if (h.undoStack.length > HISTORY_LIMIT) h.undoStack.shift();
+        h.redoStack = [];
+        h.saved = snapshot();
+        notifyHistory();
+    };
+
+    // Deja los recuadros en estado normal tras restaurar un estado
+    const normalizeChips = () => {
+        editing.current = null;
+        editorRef.current.querySelectorAll('.' + CHIP_CLASS).forEach(chip => {
+            chip.setAttribute('contenteditable', 'false');
+            chip.classList.remove('editing', 'copied');
+        });
+    };
+
+    const restore = (state) => {
+        const ed = editorRef.current;
+        const hadFocus = ed.contains(document.activeElement) || document.activeElement === ed;
+        ed.innerHTML = state.html;
+        normalizeChips();
+        // Solo mover el cursor si se estaba escribiendo (así en el celular no se abre el teclado)
+        if (hadFocus) {
+            ed.focus();
+            setCaretOffset(ed, state.caret);
+        }
+        onChange(ed.innerHTML);
+    };
+
+    const undo = () => {
+        const h = hist.current;
+        if (!editorRef.current || !h.saved) return;
+        commitHistory(); // incluye lo último que se escribió
+        if (h.undoStack.length === 0) return;
+        h.redoStack.push(h.saved);
+        h.saved = h.undoStack.pop();
+        restore(h.saved);
+        notifyHistory();
+    };
+
+    const redo = () => {
+        const h = hist.current;
+        if (!editorRef.current || !h.saved) return;
+        commitHistory();
+        if (h.redoStack.length === 0) return;
+        h.undoStack.push(h.saved);
+        h.saved = h.redoStack.pop();
+        restore(h.saved);
+        notifyHistory();
+    };
+
+    // Siempre las funciones más recientes (para los eventos del navegador y la barra de arriba)
+    const actions = useRef({});
+    actions.current = { undo, redo };
+    if (undoRef) undoRef.current = actions.current;
+
     const handleInput = () => {
-        if (editorRef.current) onChange(editorRef.current.innerHTML);
+        if (!editorRef.current) return;
+        onChange(editorRef.current.innerHTML);
+        // Espera a que se deje de escribir un momento para guardar en el historial
+        const h = hist.current;
+        clearTimeout(h.timer);
+        h.timer = setTimeout(commitHistory, TYPING_PAUSE_MS);
+        notifyHistory();
     };
 
     // Bloque (párrafo, subtítulo...) donde está el cursor
@@ -99,6 +229,21 @@ export const TextEditor = ({ content, onChange }) => {
                 span.textContent = '';
             }
         });
+
+        // Punto de partida del historial
+        hist.current.saved = { html: ed.innerHTML, caret: null };
+        notifyHistory();
+
+        // Deshacer/Rehacer desde el menú del navegador o el teclado del celular
+        const onBeforeInput = (e) => {
+            if (e.inputType === 'historyUndo') { e.preventDefault(); actions.current.undo(); }
+            else if (e.inputType === 'historyRedo') { e.preventDefault(); actions.current.redo(); }
+        };
+        ed.addEventListener('beforeinput', onBeforeInput);
+        return () => {
+            ed.removeEventListener('beforeinput', onBeforeInput);
+            clearTimeout(hist.current.timer);
+        };
     }, []);
 
     // ---- Editar un recuadro ----
@@ -125,6 +270,7 @@ export const TextEditor = ({ content, onChange }) => {
             }
         }
         handleInput();
+        commitHistory(); // editar un recuadro cuenta como un solo paso
     };
 
     const startEdit = (chip) => {
@@ -144,6 +290,12 @@ export const TextEditor = ({ content, onChange }) => {
 
     // Enter o Escape terminan la edición (sin partir el recuadro en dos)
     const handleKeyDown = (e) => {
+        // Ctrl+Z deshace, Ctrl+Y o Ctrl+Shift+Z rehace (Cmd en Mac)
+        if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+            const k = e.key.toLowerCase();
+            if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+            if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
+        }
         if (editing.current && (e.key === 'Enter' || e.key === 'Escape')) {
             e.preventDefault();
             finishEdit(true);
@@ -225,6 +377,7 @@ export const TextEditor = ({ content, onChange }) => {
 
     const handleAction = (action) => {
         editorRef.current?.focus();
+        commitHistory(); // lo escrito antes del botón queda como un paso aparte
         switch (action) {
             case 'subtitle':
                 document.execCommand('formatBlock', false, 'h3');
@@ -243,9 +396,11 @@ export const TextEditor = ({ content, onChange }) => {
                 break;
             case 'copyable':
                 insertChip();
+                if (!editing.current) commitHistory();
                 return;
         }
         handleInput();
+        commitHistory(); // cada botón de la barra se deshace de una vez
     };
 
     return html`

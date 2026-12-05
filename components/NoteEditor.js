@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import * as Lucide from 'lucide-react';
 import htm from 'htm';
 import { NoteType, DEFAULT_SETTINGS } from '../constants.js';
@@ -100,11 +100,17 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
     const [showSettings, setShowSettings] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
 
+    // Deshacer del editor de texto (tiene su propio historial)
+    const textUndoRef = useRef(null);
+    const [textCanUndo, setTextCanUndo] = useState(false);
+    const isText = localNote.type === NoteType.TEXT;
+
     const pushHistory = () => {
         setHistory(prev => [JSON.parse(JSON.stringify(localNote)), ...prev].slice(0, 50));
     };
 
     const undo = () => {
+        if (isText) { textUndoRef.current?.undo(); return; }
         if (history.length === 0) return;
         const [lastState, ...rest] = history;
         setLocalNote(lastState);
@@ -214,7 +220,7 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
                 saveState=${saveState}
                 onCancel=${handleCancel} 
                 onUndo=${undo}
-                canUndo=${history.length > 0}
+                canUndo=${isText ? textCanUndo : history.length > 0}
                 onToggleColorPicker=${() => setShowColorPicker(!showColorPicker)}
                 onToggleSettings=${() => setShowSettings(true)}
                 onExport=${handleExport}
@@ -256,6 +262,8 @@ export const NoteEditor = ({ note, onSave, onCancel, onExport, exportRef, regist
                     <${TextEditor} 
                         content=${localNote.content} 
                         onChange=${(val) => updateField('content', val)} 
+                        undoRef=${textUndoRef}
+                        onHistoryChange=${({ canUndo }) => setTextCanUndo(canUndo)}
                     />
                 `}
 
